@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mon Chat Gemini Nano Local</title>
+    <style>
+        :root {
+            --bg-color: #f4f7f6;
+            --chat-bg: #ffffff;
+            --primary: #1a73e8;
+            --text-user: #ffffff;
+            --bg-user: #1a73e8;
+            --bg-ai: #f1f3f4;
+            --text-main: #3c4043;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+        }
+        .chat-container {
+            width: 100%;
+            max-width: 600px;
+            height: 80vh;
+            background: var(--chat-bg);
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .chat-header {
+            background: var(--primary);
+            color: white;
+            padding: 15px;
+            font-weight: bold;
+            text-align: center;
+            font-size: 1.1em;
+        }
+        .chat-messages {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .message {
+            max-width: 75%;
+            padding: 10px 14px;
+            border-radius: 8px;
+            line-height: 1.4;
+            white-space: pre-wrap;
+            font-size: 0.95em;
+        }
+        .user {
+            background-color: var(--bg-user);
+            color: var(--text-user);
+            align-self: flex-end;
+            border-bottom-right-radius: 2px;
+        }
+        .ai {
+            background-color: var(--bg-ai);
+            align-self: flex-start;
+            border-bottom-left-radius: 2px;
+        }
+        .status {
+            font-size: 0.8em;
+            color: #70757a;
+            text-align: center;
+            font-style: italic;
+        }
+        .chat-input-area {
+            border-top: 1px solid #dadce0;
+            padding: 15px;
+            display: flex;
+            gap: 10px;
+            background: #f8f9fa;
+        }
+        input {
+            flex: 1;
+            padding: 10px 15px;
+            border: 1px solid #dadce0;
+            border-radius: 24px;
+            outline: none;
+            font-size: 1em;
+        }
+        input:focus {
+            border-color: var(--primary);
+        }
+        button {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 24px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.2s;
+        }
+        button:hover {
+            background: #1557b0;
+        }
+        button:disabled {
+            background: #c3c3c3;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+
+<div class="chat-container">
+    <div class="chat-header">🤖 Gemini Nano — Interface Locale</div>
+    <div class="chat-messages" id="chatMessages">
+        <div class="message ai">Bonjour ! Je suis Gemini Nano, votre modèle d'IA s'exécutant localement dans Chrome. Comment puis-je vous aider aujourd'hui ?</div>
+    </div>
+    <div class="chat-input-area">
+        <input type="text" id="userInput" placeholder="Écrivez votre message ici..." autocomplete="off" disabled>
+        <button id="sendBtn" onclick="sendMessage()" disabled>Envoyer</button>
+    </div>
+</div>
+
+<script>
+    let aiSession = null;
+    const messagesContainer = document.getElementById('chatMessages');
+    const userInput = document.getElementById('userInput');
+    const sendBtn = document.getElementById('sendBtn');
+
+    // Initialisation automatique de la session de l'IA au chargement de la page
+    async function initAI() {
+        appendStatus("Connexion au modèle Gemini Nano local...");
+        try {
+            if (typeof LanguageModel === 'undefined') {
+                throw new Error("L'API LanguageModel n'est pas détectée. Assurez-vous d'avoir activé les flags requis dans Chrome.");
+            }
+            
+            const availability = await LanguageModel.availability();
+            if (availability !== 'available') {
+                throw new Error(`Le modèle n'est pas disponible (Statut actuel : ${availability}). Relancez le téléchargement depuis chrome://components.`);
+            }
+
+            // Création d'une session persistante (permet de garder le contexte de la discussion)
+            aiSession = await LanguageModel.create();
+            
+            removeStatus();
+            userInput.disabled = false;
+            sendBtn.disabled = false;
+            userInput.focus();
+        } catch (error) {
+            appendStatus(`Erreur : ${error.message}`, true);
+        }
+    }
+
+    async function sendMessage() {
+        const text = userInput.value.trim();
+        if (!text || !aiSession) return;
+
+        // Désactiver l'entrée pendant le calcul
+        userInput.value = '';
+        userInput.disabled = true;
+        sendBtn.disabled = true;
+
+        // Afficher le message de l'utilisateur
+        appendMessage(text, 'user');
+        
+        // Afficher l'indicateur d'écriture
+        const loadingId = appendStatus("Gemini Nano réfléchit...");
+
+        try {
+            // Demander la réponse au modèle local
+            const response = await aiSession.prompt(text);
+            document.getElementById(loadingId)?.remove();
+            appendMessage(response, 'ai');
+        } catch (error) {
+            document.getElementById(loadingId)?.remove();
+            appendMessage(`Erreur lors de la génération : ${error.message}`, 'ai');
+        }
+
+        // Réactiver l'entrée
+        userInput.disabled = false;
+        sendBtn.disabled = false;
+        userInput.focus();
+    }
+
+    function appendMessage(text, sender) {
+        const msgDiv = document.createElement('div');
+        msgDiv.classList.add('message', sender);
+        msgDiv.textContent = text;
+        messagesContainer.appendChild(msgDiv);
+        messagesContainer.scrollTop = messagesContainer.scrollHeight;
+    }
+
+    function appendStatus(text, isError = false) {
+        const id = 'status-' + Date.now();
+        const statusDiv = document.createElement('div');
+        statusDiv.id = id;
+        statusDiv.classList.add('status');
+        if (isError) statusDiv.style.color = '#ea4335';
+        statusDiv.textContent = text;
+        messagesContainer.appendChild(statusDiv);
+        messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        return id;
+    }
+
+    function removeStatus() {
+        const statusElements = document.querySelectorAll('.status');
+        statusElements.forEach(el => el.remove());
+    }
+
+    // Permet d'envoyer le message en appuyant sur la touche "Entrée"
+    userInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') sendMessage();
+    });
+
+    // Nettoyer proprement la session de la RAM à la fermeture de l'onglet
+    window.addEventListener('beforeunload', () => {
+        if (aiSession) {
+            aiSession.destroy();
+        }
+    });
+
+    // Lancement de l'initialisation
+    initAI();
+</script>
+
+</body>
+</html>
